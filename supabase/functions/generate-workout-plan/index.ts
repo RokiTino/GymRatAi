@@ -11,7 +11,7 @@ const experiences = new Set(["beginner", "intermediate", "advanced"]);
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
 
@@ -131,12 +131,18 @@ Deno.serve(async (req: Request) => {
     const { data: { user }, error: authError } = await userClient.auth.getUser(token);
     if (authError || !user) return json({ error: "Your session expired. Sign in again." }, 401);
 
-    let preferences;
+    let body;
     try {
       const bodyText = await req.text();
       if (bodyText.length > 16_000) return json({ error: "Request is too large." }, 413);
-      const body = JSON.parse(bodyText);
-      if (body?.action !== "generate") return json({ error: "Unsupported action." }, 400);
+      body = JSON.parse(bodyText);
+    } catch {
+      return json({ error: "Request body must be valid JSON." }, 400);
+    }
+    if (body?.action !== "generate") return json({ error: "Unsupported action." }, 400);
+
+    let preferences;
+    try {
       preferences = validatePreferences(body.preferences);
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : "Invalid training preferences." }, 422);
